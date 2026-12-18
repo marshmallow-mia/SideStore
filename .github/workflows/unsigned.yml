@@ -38,8 +38,27 @@ jobs:
           xcode-select -p
           sw_vers
 
-      - name: Install ldid
-        run: brew install ldid
+      - name: Install ldid shim (codesign-based; Homebrew has no Intel bottles)
+        run: |
+          sudo tee /usr/local/bin/ldid > /dev/null <<'EOF'
+          #!/bin/bash
+          # Minimal ldid replacement: ldid -S<entitlements.plist> <binary>  ->  codesign
+          entitlements=""
+          args=()
+          for a in "$@"; do
+            case "$a" in
+              -S*) entitlements="${a#-S}" ;;
+              *) args+=("$a") ;;
+            esac
+          done
+          if [ -n "$entitlements" ] && [ "$entitlements" != "-" ]; then
+            exec codesign --force --sign - --entitlements "$entitlements" "${args[@]}"
+          else
+            exec codesign --force --sign - "${args[@]}"
+          fi
+          EOF
+          sudo chmod +x /usr/local/bin/ldid
+          ldid --version 2>&1 || true
 
       - name: Build archive (code signing disabled)
         run: make build
