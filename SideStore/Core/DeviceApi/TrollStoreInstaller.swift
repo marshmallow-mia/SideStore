@@ -70,7 +70,7 @@ enum TrollStoreInstaller {
 
     /// posix_spawn the helper as root, the way TrollApps does.
     private static func spawnRoot(_ path: String, _ args: [String]) async throws {
-        let argv = [path.lastPathComponent] + args
+        let argv = [(path as NSString).lastPathComponent] + args
         let cArgs = argv.map { strdup($0) } + [nil]
         defer { for case let arg? in cArgs { free(arg) } }
 
