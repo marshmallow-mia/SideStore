@@ -473,13 +473,11 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
         guard let appBundle = self.context.targetAppBundle else {
             throw OperationError.invalidParameters("InstallAppOperation: context.targetAppBundle is nil")
         }
-        let ipaURL: URL
-        if let downloadedIPA = self.context.ipaURL {
-            ipaURL = downloadedIPA
-        } else {
-            // a .app directory or a cached payload: package it the way CreateIpaOperation does
-            ipaURL = try FileManager.default.zipAppBundle(at: appBundle.fileURL, compressionLevel: .none)
-        }
+        self.setProgress(10)
+        // The helper refuses binaries that request developer-mode entitlements (which cannot
+        // be armed on HakiOS), so strip them and repackage the sanitized bundle.
+        try await TrollStoreInstaller.stripRestrictedEntitlements(fromAppAt: appBundle.fileURL)
+        let ipaURL = try FileManager.default.zipAppBundle(at: appBundle.fileURL, compressionLevel: .none)
         self.setProgress(30)
         try await TrollStoreInstaller.install(ipaURL: ipaURL)
 
