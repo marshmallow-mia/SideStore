@@ -45,10 +45,14 @@ public class InstalledExtension: BaseEntity, InstalledAppProtocol
         #if targetEnvironment(simulator)
         self.expirationDate = self.refreshedDate.addingTimeInterval(60 * 60 * 24 * 7)
         #else
-        guard let expirationDate = resignedAppExtensionBundle.provisioningProfile?.expirationDate else {
+        if let expirationDate = resignedAppExtensionBundle.provisioningProfile?.expirationDate {
+            self.expirationDate = expirationDate
+        } else if UserDefaults.standard.isTrollStoreModeEnabled {
+            // TrollStore-installed extensions are signed on the device and never expire.
+            self.expirationDate = .distantFuture
+        } else {
             throw ALTError.invalidApp(reason: "The app extension is missing a valid provisioning profile.")
         }
-        self.expirationDate = expirationDate
         #endif
         
         self.update(resignedAppExtensionBundle: resignedAppExtensionBundle)

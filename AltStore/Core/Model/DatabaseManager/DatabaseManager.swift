@@ -120,7 +120,7 @@ public class DatabaseManager: @unchecked Sendable
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), .willMigrateDatabase, nil, nil, true)
         }
 
-        try await self.persistentContainer.loadPersistentStores()
+        try await self.persistentContainer.loadPersistentStoresIfNeeded()
         try await self.prepareDatabase()
     }
 
@@ -208,8 +208,10 @@ public class DatabaseManager: @unchecked Sendable
             guard let localAppBundle = ALTApplication(fileURL: Bundle.Info.activeBundleURL) else { return }
             
             #if !targetEnvironment(simulator)
-            guard localAppBundle.provisioningProfile != nil else {
-                throw ALTError(.invalidApp)
+            if !UserDefaults.standard.isTrollStoreModeEnabled {
+                guard localAppBundle.provisioningProfile != nil else {
+                    throw ALTError(.invalidApp)
+                }
             }
             #endif
             

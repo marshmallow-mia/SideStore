@@ -109,6 +109,14 @@ open class PersistentContainer: NSPersistentContainer, @unchecked Sendable {
         NotificationCenter.default.addObserver(self, selector: #selector(managedObjectContextObjectsDidChange(_:)), name: .NSManagedObjectContextObjectsDidChange, object: nil)
     }
     
+    /// Loads the persistent stores unless a previous attempt already did.
+    /// Without this, retrying after a failure that happened *after* the store was added
+    /// (e.g. in prepareDatabase) throws "Can't add the same store twice" forever.
+    open func loadPersistentStoresIfNeeded() async throws {
+        guard self.persistentStoreCoordinator.persistentStores.isEmpty else { return }
+        try await self.loadPersistentStores()
+    }
+
     open func loadPersistentStores() async throws {
         #if !os(tvOS)
         guard FileManager.default.altstoreSharedDirectory != nil else {
