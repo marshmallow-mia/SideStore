@@ -400,6 +400,15 @@ public class DatabaseManager: @unchecked Sendable
         installedApp.version = localAppBundle.version
         installedApp.buildVersion = localAppBundle.buildVersion
         
+        if UserDefaults.standard.isTrollStoreModeEnabled {
+            // Ad-hoc signed bundles carry an already-expired certificate; TrollStore apps
+            // are signed on the device and never expire, so ignore the binary certificate.
+            installedApp.certificateSerialNumber = nil
+            installedApp.certificateStatus = .valid(isCrossSigned: false)
+            installedApp.expirationDate = .distantFuture
+            return
+        }
+        
         var status: CertificateStatus = .valid(isCrossSigned: false)
         if let binaryCert = CertificateManager.shared.getSigningCertificate(at: localAppBundle.fileURL) {
             binaryCertSerial = binaryCert.serialNumber
