@@ -270,9 +270,11 @@ public class InstalledApp: BaseEntity, InstalledAppProtocol
         #else
         if let expirationDate = resignedAppBundle.provisioningProfile?.expirationDate {
             self.expirationDate = expirationDate
-        } else {
+        } else if UserDefaults.standard.isTrollStoreModeEnabled {
             // TrollStore-installed apps are signed on the device and never expire.
             self.expirationDate = .distantFuture
+        } else {
+            throw ALTError.invalidApp(reason: "The app is missing a valid provisioning profile.")
         }
         #endif
         

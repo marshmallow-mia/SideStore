@@ -28,12 +28,18 @@ private func _set_persona_gid(_ attr: UnsafeMutablePointer<posix_spawnattr_t?>, 
 
 enum TrollStoreError: LocalizedError {
     case notInstalled
+    case spawnSetup(String)
+    case spawnFailed(Int32)
     case helperFailed(Int32)
 
     var errorDescription: String? {
         switch self {
         case .notInstalled:
             return "TrollStore is not installed on this device."
+        case .spawnSetup(let what):
+            return "Could not prepare the TrollStore helper (\(what))."
+        case .spawnFailed(let code):
+            return "Could not start the TrollStore helper (error \(code))."
         case .helperFailed(let status):
             return "trollstorehelper exited with status \(status)."
         }
@@ -57,42 +63,53 @@ enum TrollStoreInstaller {
     static var isAvailable: Bool { helperURL() != nil }
 
     /// Installs the IPA at `ipaURL`; returns when TrollStore's helper has finished.
-    static func install(ipaURL: URL) throws {
+    static func install(ipaURL: URL) async throws {
         guard let helper = helperURL() else { throw TrollStoreError.notInstalled }
-        let status = spawnRoot(helper.path, ["install", ipaURL.path])
-        guard status == 0 else { throw TrollStoreError.helperFailed(status) }
+        try await spawnRoot(helper.path, ["install", ipaURL.path])
     }
 
     /// posix_spawn the helper as root, the way TrollApps does.
-    private static func spawnRoot(_ path: String, _ args: [String]) -> Int32 {
+    private static func spawnRoot(_ path: String, _ args: [String]) async throws {
         let argv = [path.lastPathComponent] + args
         let cArgs = argv.map { strdup($0) } + [nil]
         defer { for case let arg? in cArgs { free(arg) } }
 
         var attr: posix_spawnattr_t?
-        posix_spawnattr_init(&attr)
+        guard posix_spawnattr_init(&attr) == 0 else { throw TrollStoreError.spawnSetup("attr init") }
         defer { posix_spawnattr_destroy(&attr) }
-        _ = _set_persona(&attr, POSIX_SPAWN_PERSONA_SUPERVISOR, POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE)
-        _ = _set_persona_uid(&attr, 0)
-        _ = _set_persona_gid(&attr, 0)
+        guard _set_persona(&attr, POSIX_SPAWN_PERSONA_SUPERVISOR, POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE) == 0,
+              _set_persona_uid(&attr, 0) == 0,
+              _set_persona_gid(&attr, 0) == 0 else {
+            throw TrollStoreError.spawnSetup("persona override")
+        }
 
         var actions: posix_spawn_file_actions_t?
-        posix_spawn_file_actions_init(&actions)
+        guard posix_spawn_file_actions_init(&actions) == 0 else { throw TrollStoreError.spawnSetup("actions init") }
         defer { posix_spawn_file_actions_destroy(&actions) }
 
         var pid: pid_t = 0
         let spawnError = posix_spawn(&pid, path, &actions, &attr, cArgs, nil)
-        guard spawnError == 0 else { return spawnError }
+        guard spawnError == 0 else { throw TrollStoreError.spawnFailed(spawnError) }
 
-        var status: Int32 = 0
-        var waited: pid_t
-        repeat {
-            waited = waitpid(pid, &status, 0)
-        } while waited == -1 && errno == EINTR
-        guard waited == pid else { return -1 }
+        /*
+         The helper runs for seconds at least (it signs and copies the whole app), so the
+         wait goes on a dispatch queue of its own instead of blocking a Swift concurrency
+         thread. It always exits, so a single wait is enough.
+         */
+        let status: Int32 = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                var status: Int32 = 0
+                var waited: pid_t
+                repeat {
+                    waited = waitpid(pid, &status, 0)
+                } while waited == -1 && errno == EINTR
+                continuation.resume(returning: waited == pid ? status : -1)
+            }
+        }
 
         // the wait status, decoded by hand (WIFEXITED/WEXITSTATUS are C macros)
-        guard (status & 0x7f) == 0 else { return -1 }
-        return (status >> 8) & 0xff
+        guard status != -1, (status & 0x7f) == 0 else { throw TrollStoreError.helperFailed(-1) }
+        let exitStatus = (status >> 8) & 0xff
+        guard exitStatus == 0 else { throw TrollStoreError.helperFailed(exitStatus) }
     }
 }

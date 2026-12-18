@@ -32,7 +32,10 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
         try await super.executePreconditionCheck(parentProgress: parentProgress)
         
         defer {
-            self.removeRefreshedIPA()
+            // the refreshed IPA belongs to the installed app; TrollStore mode never produced it
+            if !UserDefaults.standard.isTrollStoreModeEnabled {
+                self.removeRefreshedIPA()
+            }
         }
         
         /*
@@ -478,7 +481,7 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
             ipaURL = try FileManager.default.zipAppBundle(at: appBundle.fileURL, compressionLevel: .none)
         }
         self.setProgress(30)
-        try TrollStoreInstaller.install(ipaURL: ipaURL)
+        try await TrollStoreInstaller.install(ipaURL: ipaURL)
 
         self.setProgress(70)
         @Managed var appVersion = self.context.appVersion
@@ -507,6 +510,8 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
             app.appBundleFingerprint = self.context.appBundleFingerprint
             if let storeApp = self.storeApp {
                 app.storeApp = backgroundContext.object(with: storeApp.objectID) as? StoreApp
+            } else {
+                app.storeApp = nil
             }
             return app
         }
