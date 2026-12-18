@@ -67,7 +67,7 @@ jobs:
           EXTRA=""
           case "$SWIFT_VER" in
             6.2*|6.3*|7*|8*|9*) ;;
-            *) EXTRA='OTHER_SWIFT_FLAGS=-enable-experimental-feature IsolatedDeinit' ;;
+            *) EXTRA="OTHER_SWIFT_FLAGS='-enable-experimental-feature IsolatedDeinit'" ;;
           esac
           make build EXTRA_BUILD_SETTINGS="$EXTRA"
 
