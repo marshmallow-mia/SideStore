@@ -32,11 +32,19 @@ jobs:
           submodules: recursive
           fetch-depth: 1
 
+      - name: Select newest Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v '\.0\.app$' | sort -V | tail -1)
+          if [ -n "$NEWEST" ]; then
+            sudo xcode-select -s "$NEWEST"
+          fi
+
       - name: Toolchain info
         run: |
           xcodebuild -version
           xcode-select -p
           sw_vers
+          xcrun swift --version
 
       - name: Install ldid shim (codesign-based; Homebrew has no Intel bottles)
         run: |
