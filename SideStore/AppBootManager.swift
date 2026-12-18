@@ -129,7 +129,13 @@ public final class AppBootManager {
         async let minimuxerCheck: Void = {
             debugLog("[AppBootManager] performBootSequence(): Minimuxer check starting")
             defer { debugLog("[AppBootManager] performBootSequence(): Minimuxer check completed") }
-            
+
+            // TrollStore handles installs itself, so no pairing file or minimuxer is needed.
+            if UserDefaults.standard.isTrollStoreModeEnabled {
+                debugLog("[AppBootManager] TrollStore mode enabled, skipping pairing/minimuxer")
+                return
+            }
+
             debugLog("[AppBootManager] Migrating pairing files if needed...")
             PairingFileManager.shared.migratePairingFilesIfNeeded()
             
