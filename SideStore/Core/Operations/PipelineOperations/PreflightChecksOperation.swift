@@ -30,8 +30,9 @@ final class PreflightChecksOperation: BasePipelineOperation<StandaloneOperationC
         try await super.executePreconditionCheck(parentProgress: parentProgress)
         self.setProgress(10)
 
-        let currentTeam = try await AuthManager.shared.getAuthenticatedTeam()
-        let currentTeamID = currentTeam.identifier
+        // TrollStore mode has no Apple team; the ID is only used for bundle-ID mismatch prompts.
+        let currentTeam = try? await AuthManager.shared.getAuthenticatedTeam()
+        let currentTeamID = currentTeam?.identifier ?? ""
 
         let startProgress = self.progress.completedUnitCount
         let endProgress: Int64 = 90

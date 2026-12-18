@@ -268,10 +268,12 @@ public class InstalledApp: BaseEntity, InstalledAppProtocol
         #if targetEnvironment(simulator)
         self.expirationDate = self.refreshedDate.addingTimeInterval(60 * 60 * 24 * 7)
         #else
-        guard let expirationDate = resignedAppBundle.provisioningProfile?.expirationDate else {
-            throw ALTError.invalidApp(reason: "The app is missing a valid provisioning profile.")
+        if let expirationDate = resignedAppBundle.provisioningProfile?.expirationDate {
+            self.expirationDate = expirationDate
+        } else {
+            // TrollStore-installed apps are signed on the device and never expire.
+            self.expirationDate = .distantFuture
         }
-        self.expirationDate = expirationDate
         #endif
         
         // In practice this update() is redundant because we always call update() again after init from callers,

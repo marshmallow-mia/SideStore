@@ -255,7 +255,33 @@ struct PipelineStepDefinition {
 
     static let reinstall = install
 
+    /*
+     TrollStore mode: the IPA is installed by TrollStore's helper, which signs it on the
+     device, so only the download, the checks and the install are left.
+     */
+    static let installTrollStore: [PipelineExecutionStep] = [
+        PipelineExecutionStep(.downloadApp,                      20),
+        PipelineExecutionStep(.verifyApp,                         1),
+        PipelineExecutionStep(.cacheApp,                          1),
+        PipelineExecutionStep(.installApp,                       77),
+        PipelineExecutionStep(.cleanStagedApp,                    1)
+    ]
+
+    static let refreshTrollStore: [PipelineExecutionStep] = [
+        PipelineExecutionStep(.refreshApp,                      100)
+    ]
+
     static func steps(for operation: AppOperation) -> [PipelineExecutionStep] {
+        if UserDefaults.standard.isTrollStoreModeEnabled {
+            switch operation {
+            case .install, .update, .reinstall:
+                return installTrollStore
+            case .refresh:
+                return refreshTrollStore
+            default:
+                break
+            }
+        }
         switch operation {
         case .install, .update, .reinstall:
             return install

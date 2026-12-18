@@ -35,6 +35,14 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
             self.removeRefreshedIPA()
         }
         
+        /*
+         TrollStore mode: the IPA is installed by TrollStore's helper, which signs it on
+         the device -- no certificate, no provisioning profile, nothing to resign.
+         */
+        if UserDefaults.standard.isTrollStoreModeEnabled {
+            return try await self.executeTrollStoreInstall()
+        }
+        
         guard
             let certificate = context.targetSigningCertificate,
             let resignedAppBundle = context.resignedAppBundle,
@@ -450,5 +458,62 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
         }
     }
     
+    // MARK: - TrollStore
+
+    /*
+     Installs the downloaded IPA through TrollStore's helper instead of signing it with an
+     Apple certificate and pushing it through minimuxer. TrollStore signs the app on
+     install, and the record we keep is ours: no certificate or provisioning profile, so
+     it never expires.
+     */
+    private func executeTrollStoreInstall() async throws -> InstalledApp {
+        guard let appBundle = self.context.targetAppBundle else {
+            throw OperationError.invalidParameters("InstallAppOperation: context.targetAppBundle is nil")
+        }
+        let ipaURL: URL
+        if let downloadedIPA = self.context.ipaURL {
+            ipaURL = downloadedIPA
+        } else {
+            // a .app directory or a cached payload: package it the way CreateIpaOperation does
+            ipaURL = try FileManager.default.zipAppBundle(at: appBundle.fileURL, compressionLevel: .none)
+        }
+        self.setProgress(30)
+        try TrollStoreInstaller.install(ipaURL: ipaURL)
+
+        self.setProgress(70)
+        @Managed var appVersion = self.context.appVersion
+        let storeBuildVersion = $appVersion.buildVersion
+        let backgroundContext = self.context.dbBackgroundContext
+        let installedApp = try await backgroundContext.perform {
+            let predicate = NSPredicate(
+                format: "(%K == %@) OR (%K == %@)",
+                #keyPath(InstalledApp.bundleIdentifier), self.context.bundleIdentifier,
+                #keyPath(InstalledApp.resignedBundleIdentifier), appBundle.bundleIdentifier
+            )
+            let app = try InstalledApp.first(satisfying: predicate, in: backgroundContext)
+                ?? InstalledApp(
+                    resignedAppBundle: appBundle,
+                    originalBundleIdentifier: self.context.bundleIdentifier,
+                    certificateSerialNumber: nil,
+                    storeBuildVersion: storeBuildVersion,
+                    context: backgroundContext
+                )
+            app.update(resignedAppBundle: appBundle, certificateSerialNumber: nil, storeBuildVersion: storeBuildVersion)
+            app.expirationDate = .distantFuture
+            app.refreshedDate = Date()
+            app.isActive = true
+            app.customBundleIdentifier = nil
+            app.useMainProfile = false
+            app.appBundleFingerprint = self.context.appBundleFingerprint
+            if let storeApp = self.storeApp {
+                app.storeApp = backgroundContext.object(with: storeApp.objectID) as? StoreApp
+            }
+            return app
+        }
+        self.context.installedApp = installedApp
+        self.context.beginInstallationHandler?(installedApp)
+        self.setProgress(100)
+        return installedApp
+    }
 
 }

@@ -144,15 +144,30 @@ final class PipelineRunner: Sendable
         }
         
         /* Minimuxer Readiness Check */
-        do {
-            try await ensureMinimuxerReady()
-        } catch let opError as OperationError {
-            group.error = opError
-            for operation in operations {
-                let elapsed = CFAbsoluteTimeGetCurrent() - group.operationStartTime
-                operation.logSummary(status: "FAILED", elapsed: elapsed, error: opError)
+        /*
+         TrollStore installs and refreshes need neither the VPN loopback nor a pairing
+         file: TrollStore's helper does the install. Everything else still goes through
+         minimuxer.
+         */
+        let trollStoreOnly = UserDefaults.standard.isTrollStoreModeEnabled && operations.allSatisfy {
+            switch $0 {
+            case .install, .update, .reinstall, .refresh:
+                return true
+            default:
+                return false
             }
-            throw opError
+        }
+        if !trollStoreOnly {
+            do {
+                try await ensureMinimuxerReady()
+            } catch let opError as OperationError {
+                group.error = opError
+                for operation in operations {
+                    let elapsed = CFAbsoluteTimeGetCurrent() - group.operationStartTime
+                    operation.logSummary(status: "FAILED", elapsed: elapsed, error: opError)
+                }
+                throw opError
+            }
         }
         
         group.progress.totalUnitCount = Int64(operations.count * 100)

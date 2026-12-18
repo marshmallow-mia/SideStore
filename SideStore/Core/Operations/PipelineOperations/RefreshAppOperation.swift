@@ -21,6 +21,25 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
         }
         try await super.executePreconditionCheck(parentProgress: parentProgress)
         
+        /*
+         TrollStore mode: nothing needs refreshing -- the app was signed on-device when it
+         was installed and has no provisioning profile. Just say it was seen today.
+         */
+        if UserDefaults.standard.isTrollStoreModeEnabled {
+            let dbContext = self.context.dbBackgroundContext
+            let installedApp = try await dbContext.perform {
+                guard let mainApp = self.context.installedApp,
+                      let app = dbContext.object(with: mainApp.objectID) as? InstalledApp else {
+                    throw OperationError.invalidParameters("RefreshAppOperation: no installed app record to refresh")
+                }
+                app.refreshedDate = Date()
+                app.expirationDate = .distantFuture
+                return app
+            }
+            self.setProgress(100)
+            return installedApp
+        }
+        
         guard let profiles = self.context.provisioningProfiles else {
             throw OperationError.invalidParameters("RefreshAppOperation.execute: self.context.provisioningProfiles is nil")
         }

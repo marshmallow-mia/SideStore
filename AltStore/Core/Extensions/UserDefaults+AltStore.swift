@@ -105,6 +105,11 @@ public extension UserDefaults
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
     }
+    /// Installs IPAs through TrollStore's helper instead of Apple-ID certificate signing.
+    @objc var isTrollStoreModeEnabled: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
     var backgroundServiceMode: BackgroundServiceMode {
         get {
             let mode = _backgroundServiceMode.flatMap { BackgroundServiceMode(rawValue: $0) } ?? .audio
@@ -538,6 +543,7 @@ public extension UserDefaults
             #keyPath(UserDefaults.keepSideSignHeadersAfterLogout): true,
             #keyPath(UserDefaults.isBackgroundRefreshEnabled): true,
             #keyPath(UserDefaults.isBackgroundServiceEnabled): true,
+            #keyPath(UserDefaults.isTrollStoreModeEnabled): true,
             #keyPath(UserDefaults.isBetaUpdatesEnabled): false,
             #keyPath(UserDefaults.permissionCheckingDisabled): true,
             #keyPath(UserDefaults.isBundleIDVerificationEnabled): true,

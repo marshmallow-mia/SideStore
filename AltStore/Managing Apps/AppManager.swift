@@ -93,6 +93,13 @@ final class AppManager: ObservableObject, @unchecked Sendable
 
                     guard app.isActive, !self.isActivelyManagingApp(withBundleID: app.bundleIdentifier) else { continue }
 
+                    /*
+                     TrollStore-installed apps are not declared by the system's UTI database
+                     (TrollStore registers them itself), so their records would be pruned here
+                     on the next launch. Keep them.
+                     */
+                    if UserDefaults.standard.isTrollStoreModeEnabled { continue }
+
                     let isDeclared = UTType(app.installedAppUTI)?.isDeclared ?? false
                     guard !isDeclared, !legacyApps.contains(app.bundleIdentifier) else { continue }
 
