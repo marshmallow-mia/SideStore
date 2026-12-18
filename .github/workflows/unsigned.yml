@@ -1,0 +1,63 @@
+name: Build unsigned SideStore IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Xcode build configuration
+        type: choice
+        options: [Release, Debug]
+        default: Release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build SideStore (no Apple signing)
+    runs-on: xcode-27
+    timeout-minutes: 60
+
+    env:
+      BUILD_CONFIG: ${{ inputs.configuration || 'Release' }}
+
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          xcode-select -p
+          sw_vers
+
+      - name: Install ldid
+        run: brew install ldid
+
+      - name: Build archive (code signing disabled)
+        run: make build
+
+      - name: Fakesign (entitlements) and package IPA
+        run: |
+          make fakesign
+          make ipa
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          cp SideStore.ipa artifacts/SideStore-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideStore-unsigned-ipa
+          path: artifacts/SideStore-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
